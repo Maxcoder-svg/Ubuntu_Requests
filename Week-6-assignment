@@ -1,0 +1,75 @@
+import requests
+import os
+import time
+from urllib.parse import urlparse
+import hashlib
+
+def main():
+    print("Welcome to the Ubuntu Image Fetcher")
+    print("Now supporting multiple downloads with safety checks!\n")
+
+    # Get multiple URLs from user (space-separated)
+    urls = input("Please enter one or more image URLs (separated by spaces): ").split()
+
+    # Make sure the folder exists
+    os.makedirs("Fetched_Images", exist_ok=True)
+
+    # Keep track of downloaded images by hash
+    downloaded_hashes = set()
+
+    for url in urls:
+        print(f"\nFetching: {url}")
+
+        try:
+            response = requests.get(url, timeout=10, stream=True)
+            response.raise_for_status()
+
+          #chech http headers
+            content_type = response.headers.get("Content-Type", "")
+            content_length = response.headers.get("Content-Length", "Unknown")
+
+            if "image" not in content_type:
+                print("✗ Not an image. Skipping.")
+                continue
+
+            print(f"  → Content-Type: {content_type}")
+            print(f"  → Content-Length: {content_length} bytes")
+
+            # --- Get filename ---
+            parsed_url = urlparse(url)
+            filename = os.path.basename(parsed_url.path)
+
+            if not filename or "." not in filename:
+                ext = content_type.split("/")[-1] or "jpg"
+                filename = f"image_{int(time.time())}.{ext}"
+
+            filepath = os.path.join("Fetched_Images", filename)
+
+            # --- Save the image temporarily ---
+            temp_data = b""
+            for chunk in response.iter_content(1024):
+                temp_data += chunk
+
+            # --- Check for duplicates (by hash) ---
+            file_hash = hashlib.md5(temp_data).hexdigest()
+            if file_hash in downloaded_hashes:
+                print("✗ Duplicate image detected. Skipping.")
+                continue
+            downloaded_hashes.add(file_hash)
+
+            # --- Write to disk ---
+            with open(filepath, "wb") as f:
+                f.write(temp_data)
+
+            print(f"✓ Successfully fetched: {filename}")
+            print(f"✓ Saved to {filepath}")
+
+        except requests.exceptions.RequestException as e:
+            print(f"✗ Connection error: {e}")
+        except Exception as e:
+            print(f"✗ An error occurred: {e}")
+
+    print("\nAll downloads complete. Stay safe out there!")
+
+if __name__ == "__main__":
+    main()
